@@ -59,7 +59,7 @@ const App = () => {
           .catch(error => {
             console.error(error)
             setErrorMessage(
-              `Updating person ${person.name} failed.`
+              error.response.data.error
             )
           setTimeout(() => {
             setErrorMessage(null)
@@ -89,10 +89,8 @@ const App = () => {
         }, 5000)
       })  
       .catch(error => {
-          console.error(error)
-          setErrorMessage(
-            `Adding person ${nameObject.name} failed.`
-          )
+          console.error(error.response.data)
+          setErrorMessage(error.response.data.error)
           setTimeout(() => {
             setErrorMessage(null)
           }, 5000)
@@ -118,7 +116,7 @@ const App = () => {
         .catch(error => {
           console.error(error)
           setErrorMessage(
-            `Deleting person ${person.name} failed.`
+            error.response.data.error
           )
           setTimeout(() => {
             setErrorMessage(null)
