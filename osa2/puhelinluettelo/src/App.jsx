@@ -8,6 +8,8 @@ import Search from './components/Search.jsx'
 
 const App = () => {
 
+const [persons, setPersons] = useState([])
+
   useEffect(() => {
      Services
       .getAll()
@@ -16,7 +18,7 @@ const App = () => {
       })
 }, [])
  
-  const [persons, setPersons] = useState([])
+  
   const [newName, setNewName] = useState('')
   const [search, setSearch] = useState('')
   const [newNumber, setNewNumber] = useState('')

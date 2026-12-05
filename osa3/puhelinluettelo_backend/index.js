@@ -24,7 +24,7 @@ app.get('/info', (request, response, next) => {
       + '<p>' + new Date() + '</p>'
     )
   })
-  .catch(error => next(error))
+    .catch(error => next(error))
 })
 
 // Get a specific person by ID
@@ -36,7 +36,7 @@ app.get('/api/persons/:id', (request, response, next) => {
       response.status(404).end()
     }
   })
-  .catch(error => next(error))  
+    .catch(error => next(error))
 })
 
 
@@ -45,7 +45,7 @@ app.get('/api/persons', (request, response, next) => {
   Person.find({}).then(persons => {
     response.json(persons)
   })
-  .catch(error => next(error))
+    .catch(error => next(error))
 })
 
 // Delete a specific person by ID
@@ -54,7 +54,7 @@ app.delete('/api/persons/:id', (request, response, next) => {
   Person.findByIdAndDelete(id).then(() => {
     response.status(204).end()
   })
-  .catch(error => next(error))
+    .catch(error => next(error))
 })
 
 
@@ -65,13 +65,13 @@ app.post('/api/persons', (request, response, next) => {
   const person = new Person({
     name: body.name,
     number: body.number,
-  })  
+  })
 
 
   person.save().then(savedPerson => {
     response.json(savedPerson)
   })
-  .catch(error => next(error))
+    .catch(error => next(error))
 })
 
 
@@ -108,7 +108,7 @@ const errorHandler = (error, request, response, next) => {
 
   if (error.name === 'CastError') {
     return response.status(400).send({ error: 'malformatted id' })
-   } else if (error.name === 'ValidationError') {
+  } else if (error.name === 'ValidationError') {
     return response.status(400).json({ error: error.message })
   }
 
