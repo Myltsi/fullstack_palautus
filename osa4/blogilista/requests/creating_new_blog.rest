@@ -1,0 +1,9 @@
+POST http://localhost:3001/api/blogs
+Content-Type: application/json
+
+{
+  "title": "Testi Blogi",
+  "author": "Testi Kirjoittaja",
+  "url": "http://testiblogi.com",
+  "likes": 0
+}

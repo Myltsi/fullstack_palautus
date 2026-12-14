@@ -1,0 +1,19 @@
+{
+  "name": "osa4",
+  "version": "1.0.0",
+  "description": "blogilista",
+  "license": "MIT",
+  "author": "Iiro Myllyneva",
+  "type": "commonjs",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js",
+    "dev": "node --watch index.js",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "dotenv": "^18.0.10",
+    "express": "^5.3.0",
+    "mongoose": "^9.13.4"
+  }
+}
