@@ -5,17 +5,35 @@ const app = require('../app')
 const assert = require('node:assert')
 const helper = require('./test_helper')
 const blog = require('../models/blog')
+const bcrypt = require('bcrypt')
+const User = require('../models/user')
 
 const api = supertest(app)
+let user
+let token
+
 
 beforeEach(async () => {
     await blog.deleteMany({})
+    await User.deleteMany({})
 
-    let blogObject = new blog(helper.initialBlogs[0])
-    await blogObject.save()
+    const passwordHash = await bcrypt.hash('sekret', 10)
+    user = new User({ username: 'root', passwordHash })
 
-    blogObject = new blog(helper.initialBlogs[1])
-    await blogObject.save()
+    await user.save()
+
+    const loginResponse = await api
+    .post('/api/login')
+    .send({ username: 'root', password: 'sekret' })
+    .expect(200)
+
+    token = loginResponse.body.token
+
+    const savedBlogs = await blog.insertMany(
+        helper.initialBlogsForUser(user._id)
+    )
+    user.blogs = savedBlogs.map(savedBlog => savedBlog._id)
+    await user.save()
 })
 
 describe('when there is initially some blogs saved', () => {
@@ -64,6 +82,7 @@ describe('addition of a new blog', () => {
 
     await api
         .post('/api/blogs')
+        .set('Authorization', `Bearer ${token}`)
         .send(newBlog)
         .expect(201)
         .expect('Content-Type', /application\/json/)
@@ -75,6 +94,25 @@ describe('addition of a new blog', () => {
      assert(contents.includes('Testiblogi 3'))
     })
 
+    test('blog cannot be added without a valid token', async () => {
+        const newBlog = {
+            title: 'Testiblogi 3',
+            author: 'Testi Testonen',
+            url: 'https://example.com/testiblogi-3',
+            likes: 0,
+    }
+
+    await api
+        .post('/api/blogs')
+        .set('Authorization', `Bearer invalidtoken`)
+        .send(newBlog)
+        .expect(401)
+
+    const blogsAtEnd = await helper.blogsInDb()
+     assert.strictEqual(blogsAtEnd.length, helper.initialBlogs.length)
+
+    })
+
     test('if likes property is missing from the request, it will default to 0', async () => {
     const newBlog = {
         title: 'Testiblogi 4',
@@ -84,6 +122,7 @@ describe('addition of a new blog', () => {
 
     await api
         .post('/api/blogs')
+        .set('Authorization', `Bearer ${token}`)
         .send(newBlog)
         .expect(201)
         .expect('Content-Type', /application\/json/)
@@ -104,6 +143,7 @@ describe('addition of a new blog', () => {
 
     await api
         .post('/api/blogs')
+        .set('Authorization', `Bearer ${token}`)
         .send(BlogWithoutTitle)
         .expect(400)
 
@@ -115,12 +155,185 @@ describe('addition of a new blog', () => {
 
     await api
         .post('/api/blogs')
+        .set('Authorization', `Bearer ${token}`)
         .send(BlogWithoutUrl)
         .expect(400)
 
     const blogsAtEnd = await helper.blogsInDb()
     assert.strictEqual(blogsAtEnd.length, helper.initialBlogs.length)
     })
+})
+
+describe('deletion of a blog', () => {
+    test('a blog can be deleted', async () => {
+        const blogsAtStart = await helper.blogsInDb()
+        const blogToDelete = blogsAtStart[0]
+
+        await api
+            .delete(`/api/blogs/${blogToDelete.id}`)
+            .set('Authorization', `Bearer ${token}`)
+            .expect(204)
+
+        const blogsAtEnd = await helper.blogsInDb()
+        assert.strictEqual(blogsAtEnd.length, blogsAtStart.length - 1)
+    })
+})
+
+describe('updating a blog', () => {
+    test('a blog can be updated', async () => {
+        const blogsAtStart = await helper.blogsInDb()
+        const blogToUpdate = blogsAtStart[0]
+
+        const updatedBlog = {
+            ...blogToUpdate,
+            title: 'Updated Title',
+            author: 'Updated Author',
+            url: 'https://example.com/updated-blog',
+            likes: 5
+        }
+
+        await api
+            .put(`/api/blogs/${blogToUpdate.id}`)
+            .send(updatedBlog)
+            .expect(200)
+            .expect('Content-Type', /application\/json/)
+
+        const blogsAtEnd = await helper.blogsInDb()
+        const updatedBlogInDb = blogsAtEnd.find(b => b.id === blogToUpdate.id)
+        assert.strictEqual(updatedBlogInDb.title, 'Updated Title')
+        assert.strictEqual(updatedBlogInDb.author, 'Updated Author')
+        assert.strictEqual(updatedBlogInDb.url, 'https://example.com/updated-blog')
+        assert.strictEqual(updatedBlogInDb.likes, 5)
+    })
+})
+
+describe('when there is initially one user at db', () => {
+  test('creation succeeds with a fresh username', async () => {
+    const usersAtStart = await helper.usersInDb()
+
+    const newUser = {
+      username: 'testi',
+      name: 'Test Testinen',
+      password: 'salainen',
+    }
+
+    await api
+      .post('/api/users')
+      .send(newUser)
+      .expect(201)
+      .expect('Content-Type', /application\/json/)
+
+    const usersAtEnd = await helper.usersInDb()
+    assert.strictEqual(usersAtEnd.length, usersAtStart.length + 1)
+
+    const usernames = usersAtEnd.map(u => u.username)
+    assert(usernames.includes(newUser.username))
+  })
+
+  test('creation fails with proper statuscode and message if username already taken', async () => {
+    const usersAtStart = await helper.usersInDb()
+
+    const newUser = {
+      username: 'root',
+      name: 'Superuser',
+      password: 'salainen',
+    }
+
+    const result = await api
+      .post('/api/users')
+      .send(newUser)
+      .expect(400)
+      .expect('Content-Type', /application\/json/)
+
+    const usersAtEnd = await helper.usersInDb()
+    assert(result.body.error.includes('expected `username` to be unique'))
+
+    assert.strictEqual(usersAtEnd.length, usersAtStart.length)
+  })
+
+  test('creation fails with proper statuscode and message if username is too short', async () => {
+    const usersAtStart = await helper.usersInDb()
+
+    const newUser = {
+      username: 'te',
+      name: 'Testi Testinen',
+      password: 'salainen',
+    }
+
+    const result = await api
+      .post('/api/users')
+      .send(newUser)
+      .expect(400)
+      .expect('Content-Type', /application\/json/)
+
+    const usersAtEnd = await helper.usersInDb()
+    assert(result.body.error.includes('username too short'))
+
+    assert.strictEqual(usersAtEnd.length, usersAtStart.length)
+  })
+
+  test('creation fails with proper statuscode and message if password is too short', async () => {
+    const usersAtStart = await helper.usersInDb()
+
+    const newUser = {
+      username: 'testi',
+      name: 'Testi Testinen',
+      password: 'sa',
+    }
+
+    const result = await api
+      .post('/api/users')
+      .send(newUser)
+      .expect(400)
+      .expect('Content-Type', /application\/json/)
+
+    const usersAtEnd = await helper.usersInDb()
+    assert(result.body.error.includes('password too short'))
+
+    assert.strictEqual(usersAtEnd.length, usersAtStart.length)
+  })
+
+  test('creation fails with proper statuscode and message if password is missing', async () => {
+    const usersAtStart = await helper.usersInDb()
+
+    const newUser = {
+      username: 'testi',
+      name: 'Testi Testinen',
+      password: '',
+    }
+
+    const result = await api
+      .post('/api/users')
+      .send(newUser)
+      .expect(400)
+      .expect('Content-Type', /application\/json/)
+
+    const usersAtEnd = await helper.usersInDb()
+    assert(result.body.error.includes('password missing'))
+
+    assert.strictEqual(usersAtEnd.length, usersAtStart.length)
+  })
+
+  test('creation fails with proper statuscode and message if username is missing', async () => {
+    const usersAtStart = await helper.usersInDb()
+
+    const newUser = {
+      username: '',
+      name: 'Testi Testinen',
+      password: 'salainen',
+    }
+
+    const result = await api
+      .post('/api/users')
+      .send(newUser)
+      .expect(400)
+      .expect('Content-Type', /application\/json/)
+
+    const usersAtEnd = await helper.usersInDb()
+    assert(result.body.error.includes('username missing'))
+
+    assert.strictEqual(usersAtEnd.length, usersAtStart.length)
+  })
 })
 
 after(async () => {
